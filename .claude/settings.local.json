@@ -8,7 +8,9 @@
       "Bash(echo \"EXIT:$?\")",
       "Bash(taskkill //F //IM node.exe)",
       "Bash(echo \"TS_EXIT:$?\")",
-      "Bash(npm run *)"
+      "Bash(npm run *)",
+      "Bash(echo \"TS:$?\")",
+      "Read(//d/Users/editi/.claude/projects/D--new-app/**)"
     ]
   }
 }

@@ -103,7 +103,7 @@ export function UsersClient({ users, factories }: { users: Profile[]; factories:
       <section className="space-y-3">
         <h2 className="text-sm font-bold uppercase tracking-wide text-brand-ink/40">People</h2>
         <div className="card">
-          <ul className="divide-y divide-brand-ink/5">
+          <ul className="divide-y divide-brand-line">
             {users.map((u) => (
               <li key={u.id} className="flex items-center justify-between gap-2 py-2.5">
                 <div className="min-w-0">
@@ -139,7 +139,7 @@ export function UsersClient({ users, factories }: { users: Profile[]; factories:
           <button className="btn-teal w-full" disabled={pending}>Add factory</button>
         </form>
         <div className="card">
-          <ul className="divide-y divide-brand-ink/5">
+          <ul className="divide-y divide-brand-line">
             {factories.map((f) => (
               <li key={f.id} className="flex justify-between py-2 text-sm">
                 <span className="font-semibold">{f.name}</span>

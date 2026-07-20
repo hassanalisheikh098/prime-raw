@@ -7,12 +7,14 @@ const config: Config = {
       colors: {
         // Prime Raw brand palette (from logo)
         brand: {
-          orange: "#D2542F",
-          "orange-dark": "#B8451F",
-          teal: "#2A9C8B",
-          "teal-dark": "#1F7E70",
-          cream: "#FFF9F5",
-          ink: "#2B2B2B",
+          orange: "#BF5630",        // Terracotta — primary accent / CTAs / headings
+          "orange-dark": "#9E4526",
+          teal: "#5E7A68",          // Sage green — secondary / success accents
+          "teal-dark": "#42594B",
+          cream: "#F9F7F4",         // Warm off-white — page background
+          mist: "#F9F7F4",
+          line: "#EBE8E2",          // Faint warm divider
+          ink: "#1C2421",           // Charcoal — text / headings (never pure black)
         },
       },
       fontFamily: {

@@ -106,7 +106,7 @@ export function AuditClient() {
             Recent production
           </p>
           {result.factories && result.factories.length > 0 ? (
-            <ul className="divide-y divide-brand-ink/5">
+            <ul className="divide-y divide-brand-line">
               {result.factories.map((f) => (
                 <li key={f.name} className="flex items-center justify-between py-2 text-sm">
                   <span className="text-brand-ink/70">{f.name}</span>
