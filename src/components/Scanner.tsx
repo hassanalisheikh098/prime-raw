@@ -9,16 +9,26 @@ import { IconScan } from "@/components/icons";
 export function Scanner({
   onScan,
   cooldownMs = 2500,
+  paused = false,
 }: {
   onScan: (code: string) => void;
   cooldownMs?: number;
+  // When true, the camera stays live but detections are ignored (e.g. while a
+  // confirmation dialog is open). Prevents the same box firing repeatedly.
+  paused?: boolean;
 }) {
   const [active, setActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manual, setManual] = useState("");
   const scannerRef = useRef<any>(null);
   const lastRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+  const pausedRef = useRef(paused);
   const regionId = "scanner-region";
+
+  // Keep the ref in sync so the (once-created) decode callback sees the latest value.
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
 
   useEffect(() => {
     if (!active) return;
@@ -44,6 +54,7 @@ export function Scanner({
           { facingMode: "environment" },
           { fps: 10, qrbox: { width: 250, height: 160 } },
           (decoded: string) => {
+            if (pausedRef.current) return; // a confirmation is open — ignore
             const now = Date.now();
             const last = lastRef.current;
             if (decoded === last.code && now - last.at < cooldownMs) return;

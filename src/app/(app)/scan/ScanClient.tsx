@@ -14,6 +14,12 @@ type Feed = {
   at: string;
 };
 
+// What the confirmation dialog is currently asking about.
+type Pending =
+  | { kind: "known"; barcode: string; itemName: string }
+  | { kind: "unknown"; barcode: string }
+  | null;
+
 export function ScanClient({
   role,
   factoryId,
@@ -30,82 +36,127 @@ export function ScanClient({
   const [feed, setFeed] = useState<Feed[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [unknown, setUnknown] = useState<string | null>(null); // barcode awaiting mapping
+  const [pending, setPending] = useState<Pending>(null);
   const [newName, setNewName] = useState("");
   const [newSku, setNewSku] = useState("");
+  const seqRef = useRef(0);
+  // Suppress the just-handled barcode briefly so the same box in-frame doesn't re-prompt.
+  const handledRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
 
   const activeFactory = role === "manager" ? factoryId : selectedFactory;
-  const seqRef = useRef(0);
 
-  const logProduction = useCallback(
+  function pushFeed(barcode: string, itemName: string, rapid: boolean, isPending: boolean) {
+    setFeed((f) => [
+      {
+        id: ++seqRef.current,
+        barcode,
+        itemName,
+        rapid,
+        pending: isPending,
+        at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      },
+      ...f,
+    ]);
+    handledRef.current = { code: barcode, at: Date.now() };
+  }
+
+  // Step 1: a box is detected → identify the product and open a confirmation.
+  const onDetected = useCallback(
     async (barcode: string) => {
       if (!activeFactory) {
         setError("Select a factory first.");
         return;
       }
-      setBusy(true);
+      // ignore the same barcode again right after handling it
+      const h = handledRef.current;
+      if (barcode === h.code && Date.now() - h.at < 2000) return;
+
       setError(null);
-      const { data, error } = await supabase.rpc("log_production", {
-        p_barcode: barcode,
-        p_factory_id: activeFactory,
-      });
+      setBusy(true);
+      const { data: item, error } = await supabase
+        .from("items")
+        .select("name")
+        .eq("barcode", barcode)
+        .maybeSingle();
       setBusy(false);
 
       if (error) {
         setError(error.message);
         return;
       }
-      if (data?.status === "unknown") {
-        setUnknown(barcode);
+      if (!item) {
+        setPending({ kind: "unknown", barcode });
         return;
       }
-      setFeed((f) => [
-        {
-          id: ++seqRef.current,
-          barcode,
-          itemName: data.item_name,
-          rapid: data.rapid_repeat,
-          pending: data.approved === false,
-          at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-        },
-        ...f,
-      ]);
+      setPending({ kind: "known", barcode, itemName: item.name });
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeFactory, supabase]
   );
 
-  async function saveMapping(e: React.FormEvent) {
-    e.preventDefault();
-    if (!unknown || !newName.trim()) return;
+  // Step 2a: confirm a known product → log it.
+  async function confirmAdd() {
+    if (!pending || pending.kind !== "known" || !activeFactory) return;
     setBusy(true);
     setError(null);
-    const { error } = await supabase.rpc("map_barcode", {
-      p_barcode: unknown,
-      p_name: newName.trim(),
-      p_sku: newSku.trim() || null,
+    const { data, error } = await supabase.rpc("log_production", {
+      p_barcode: pending.barcode,
+      p_factory_id: activeFactory,
     });
+    setBusy(false);
     if (error) {
-      setBusy(false);
       setError(error.message);
       return;
     }
-    const barcode = unknown;
-    setUnknown(null);
+    pushFeed(pending.barcode, data.item_name ?? pending.itemName, data.rapid_repeat, data.approved === false);
+    setPending(null);
+  }
+
+  // Step 2b: unknown barcode → name it, then log it.
+  async function saveNewAndAdd(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pending || pending.kind !== "unknown" || !newName.trim() || !activeFactory) return;
+    setBusy(true);
+    setError(null);
+    const { error: mapErr } = await supabase.rpc("map_barcode", {
+      p_barcode: pending.barcode,
+      p_name: newName.trim(),
+      p_sku: newSku.trim() || null,
+    });
+    if (mapErr) {
+      setBusy(false);
+      setError(mapErr.message);
+      return;
+    }
+    const { data, error } = await supabase.rpc("log_production", {
+      p_barcode: pending.barcode,
+      p_factory_id: activeFactory,
+    });
+    setBusy(false);
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    pushFeed(pending.barcode, data.item_name ?? newName.trim(), data.rapid_repeat, data.approved === false);
     setNewName("");
     setNewSku("");
-    setBusy(false);
-    await logProduction(barcode); // now recognised — log it
+    setPending(null);
+  }
+
+  function cancel() {
+    // mark as handled so the same box doesn't instantly re-prompt on resume
+    if (pending) handledRef.current = { code: pending.barcode, at: Date.now() };
+    setPending(null);
+    setNewName("");
+    setNewSku("");
   }
 
   return (
     <div className="space-y-4">
       <div className="flex items-baseline justify-between">
         <h1 className="text-2xl font-extrabold">Log Production</h1>
-        <span className="pill bg-brand-teal/10 text-brand-teal-dark">{feed.length} scanned</span>
+        <span className="pill bg-brand-teal/10 text-brand-teal-dark">{feed.length} added</span>
       </div>
 
-      {/* Owner picks the factory; manager is fixed to their own. */}
       {role === "owner" && (
         <div>
           <label className="label">Factory</label>
@@ -115,76 +166,85 @@ export function ScanClient({
             onChange={(e) => setSelectedFactory(e.target.value)}
           >
             {factories.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
+              <option key={f.id} value={f.id}>{f.name}</option>
             ))}
           </select>
         </div>
       )}
 
-      {unknown ? (
-        <form onSubmit={saveMapping} className="card space-y-3 border-brand-orange/30">
-          <div>
-            <p className="font-extrabold">New barcode</p>
-            <p className="font-mono text-sm text-brand-ink/60">{unknown}</p>
-          </div>
-          <p className="text-sm text-brand-ink/70">
-            This barcode isn&apos;t mapped yet. Name the product to keep working — the owner
-            will review it.
-          </p>
-          <div>
-            <label className="label">Product name</label>
-            <input className="field" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} required />
-          </div>
-          <div>
-            <label className="label">SKU (optional)</label>
-            <input className="field" value={newSku} onChange={(e) => setNewSku(e.target.value)} />
-          </div>
-          <div className="flex gap-2">
-            <button type="button" className="btn-ghost flex-1" onClick={() => setUnknown(null)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn-primary flex-1" disabled={busy}>
-              Save &amp; log
-            </button>
-          </div>
-        </form>
-      ) : (
-        <Scanner onScan={logProduction} />
-      )}
+      {/* Camera stays live; it's paused while a confirmation is open. */}
+      <Scanner onScan={onDetected} paused={pending !== null} />
 
-      {busy && <p className="text-center text-sm font-semibold text-brand-ink/50">Working…</p>}
       {error && (
         <p className="rounded-xl bg-brand-orange/10 px-3 py-2 text-sm font-semibold text-brand-orange-dark">
           {error}
         </p>
       )}
 
-      {/* Live scan feed for this session */}
+      {/* Live session feed */}
       {feed.length > 0 && (
         <div className="space-y-2">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-brand-ink/40">
-            This session
-          </h2>
+          <h2 className="text-sm font-bold uppercase tracking-wide text-brand-ink/40">This session</h2>
           {feed.map((r) => (
             <div key={r.id} className="card flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className="truncate font-bold">{r.itemName}</p>
-                <p className="font-mono text-xs text-brand-ink/50">
-                  {r.barcode} · {r.at}
-                </p>
+                <p className="font-mono text-xs text-brand-ink/50">{r.barcode} · {r.at}</p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                {r.rapid && (
-                  <span className="pill bg-brand-orange/10 text-brand-orange-dark">rapid repeat</span>
-                )}
-                {r.pending && (
-                  <span className="pill bg-brand-teal/10 text-brand-teal-dark">pending review</span>
-                )}
+                {r.rapid && <span className="pill bg-brand-orange/10 text-brand-orange-dark">rapid repeat</span>}
+                {r.pending && <span className="pill bg-brand-teal/10 text-brand-teal-dark">pending review</span>}
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* ---- Confirmation popup ---- */}
+      {pending && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            {pending.kind === "known" ? (
+              <>
+                <p className="text-sm font-semibold text-brand-ink/50">Product detected</p>
+                <p className="mt-1 text-2xl font-extrabold">{pending.itemName}</p>
+                <p className="mt-1 font-mono text-xs text-brand-ink/50">{pending.barcode}</p>
+                <p className="mt-4 text-base font-bold">Add one box to production?</p>
+                <div className="mt-4 flex gap-2">
+                  <button className="btn-ghost flex-1" onClick={cancel} disabled={busy}>
+                    Cancel
+                  </button>
+                  <button className="btn-primary flex-1" onClick={confirmAdd} disabled={busy}>
+                    {busy ? "Adding…" : "Add"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <form onSubmit={saveNewAndAdd}>
+                <p className="text-sm font-semibold text-brand-orange-dark">New barcode</p>
+                <p className="mt-1 font-mono text-xs text-brand-ink/50">{pending.barcode}</p>
+                <p className="mt-3 text-sm text-brand-ink/70">
+                  Not mapped yet. Name the product to keep working — the owner will review it.
+                </p>
+                <div className="mt-3">
+                  <label className="label">Product name</label>
+                  <input className="field" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} required />
+                </div>
+                <div className="mt-2">
+                  <label className="label">SKU (optional)</label>
+                  <input className="field" value={newSku} onChange={(e) => setNewSku(e.target.value)} />
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <button type="button" className="btn-ghost flex-1" onClick={cancel} disabled={busy}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn-primary flex-1" disabled={busy}>
+                    {busy ? "Saving…" : "Save & add"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>

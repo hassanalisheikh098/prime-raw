@@ -6,7 +6,9 @@
       "Bash(npm view *)",
       "Bash(npx tsc *)",
       "Bash(echo \"EXIT:$?\")",
-      "Bash(taskkill //F //IM node.exe)"
+      "Bash(taskkill //F //IM node.exe)",
+      "Bash(echo \"TS_EXIT:$?\")",
+      "Bash(npm run *)"
     ]
   }
 }
