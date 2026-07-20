@@ -20,40 +20,33 @@ export default async function DashboardPage() {
   const profile = await requireProfile();
   const supabase = createClient();
   const scoped = profile.role === "manager"; // RLS already scopes, this is just for copy
+  const today = startOfToday();
 
-  // Today's production (RLS scopes rows to the caller automatically)
-  const { data: todayLogs } = await supabase
-    .from("production_logs")
-    .select("factory_id, factories(name), items(name)")
-    .gte("scanned_at", startOfToday());
+  // Fire every query at once — they're independent, so run them in parallel
+  // instead of waiting for each in turn (one round-trip instead of five).
+  const [
+    { data: todayLogs },
+    { data: weekLogs },
+    { data: stock },
+    { data: flags },
+    pendingRes,
+  ] = await Promise.all([
+    supabase
+      .from("production_logs")
+      .select("factory_id, factories(name), items(name)")
+      .gte("scanned_at", today),
+    supabase.from("production_logs").select("scanned_at").gte("scanned_at", daysAgo(6)),
+    supabase
+      .from("raw_material_stock")
+      .select("total_quantity, factories(name), raw_materials(name, unit)")
+      .order("factory_id"),
+    supabase.from("scan_flags").select("id, factories(name)").gte("created_at", today),
+    profile.role === "owner"
+      ? supabase.from("items").select("id", { count: "exact", head: true }).eq("approved", false)
+      : Promise.resolve({ count: 0 }),
+  ]);
 
-  // 7-day trend
-  const { data: weekLogs } = await supabase
-    .from("production_logs")
-    .select("scanned_at")
-    .gte("scanned_at", daysAgo(6));
-
-  // Raw material levels
-  const { data: stock } = await supabase
-    .from("raw_material_stock")
-    .select("total_quantity, factories(name), raw_materials(name, unit)")
-    .order("factory_id");
-
-  // Rapid-repeat flags today
-  const { data: flags } = await supabase
-    .from("scan_flags")
-    .select("id, factories(name)")
-    .gte("created_at", startOfToday());
-
-  // Pending manager-created mappings (owner only)
-  let pendingCount = 0;
-  if (profile.role === "owner") {
-    const { count } = await supabase
-      .from("items")
-      .select("id", { count: "exact", head: true })
-      .eq("approved", false);
-    pendingCount = count ?? 0;
-  }
+  const pendingCount = pendingRes.count ?? 0;
 
   // --- aggregate -----------------------------------------------------------
   type Row = { factory_id: string; factories: { name: string } | null; items: { name: string } | null };
