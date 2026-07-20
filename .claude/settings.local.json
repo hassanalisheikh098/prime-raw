@@ -10,7 +10,8 @@
       "Bash(echo \"TS_EXIT:$?\")",
       "Bash(npm run *)",
       "Bash(echo \"TS:$?\")",
-      "Read(//d/Users/editi/.claude/projects/D--new-app/**)"
+      "Read(//d/Users/editi/.claude/projects/D--new-app/**)",
+      "Bash(ls -1 \"C:/Users/editi/Downloads\" 2>/dev/null | grep -iE \"prime|raw|logo|\\\\.png|\\\\.svg|\\\\.jpg|\\\\.webp\" | head -20; echo \"---\"; ls -1 \"D:/new app/public\" 2>/dev/null || echo \"no public dir\")"
     ]
   }
 }

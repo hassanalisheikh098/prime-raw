@@ -6,18 +6,14 @@ export type Profile = {
   email: string;
   role: Role;
   factory_id: string | null;
+  active?: boolean;
 };
 
 export type Factory = {
   id: string;
   name: string;
   location: string | null;
-};
-
-export type RawMaterial = {
-  id: string;
-  name: string;
-  unit: string;
+  raw_stock?: number;
 };
 
 export type Item = {
@@ -26,5 +22,10 @@ export type Item = {
   name: string;
   barcode: string;
   approved: boolean;
+  active: boolean;
+  raw_per_unit: number;
   created_at: string;
 };
+
+// Unit label for the single raw material (change here if the client uses a different unit).
+export const RAW_UNIT = "kg";

@@ -71,11 +71,11 @@ function ReviewCard({
       </div>
       <div>
         <label className="label">Product name</label>
-        <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="field" placeholder="e.g. Chicken & Apple" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div>
         <label className="label">SKU (optional)</label>
-        <input className="field" value={sku} onChange={(e) => setSku(e.target.value)} />
+        <input className="field" placeholder="e.g. PR-CHK-APL" value={sku} onChange={(e) => setSku(e.target.value)} />
       </div>
       <button className="btn-primary w-full" onClick={approve} disabled={busy || !name.trim()}>
         {busy ? "Saving…" : "Confirm & approve"}

@@ -27,26 +27,21 @@ export function DateRangePicker({
   }
 
   const pill = (active: boolean) =>
-    `rounded-full px-3.5 py-1.5 text-sm font-bold transition ${
-      active ? "bg-brand-orange text-white shadow-sm" : "text-brand-ink/50 hover:bg-brand-cream"
+    `whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+      active ? "bg-brand-orange font-semibold text-white shadow-sm" : "text-brand-ink/50 hover:bg-brand-cream"
     }`;
 
+  // Wrapper is NOT clipped; only the inner pill bar scrolls horizontally, so the
+  // calendar popover can overflow below it.
   return (
-    <div className="relative flex flex-wrap items-center gap-2">
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-2 rounded-full border border-brand-orange/40 bg-white px-4 py-2 text-sm font-bold text-brand-ink shadow-sm hover:bg-brand-cream"
-      >
-        <CalendarIcon />
-        {fmtRange(value.from, value.to)}
-        <span className="text-brand-ink/40">⌄</span>
-      </button>
-
-      <div className="flex items-center gap-1 rounded-full border border-brand-line bg-white p-1 shadow-sm">
+    <div className="relative">
+      <div className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-brand-line bg-white p-1 shadow-sm">
         <button className={pill(value.mode === "today")} onClick={() => pickPreset("today")}>Today</button>
         <button className={pill(value.mode === "week")} onClick={() => pickPreset("week")}>This Week</button>
         <button className={pill(value.mode === "month")} onClick={() => pickPreset("month")}>This Month</button>
-        <button className={pill(value.mode === "custom")} onClick={() => pickPreset("custom")}>Custom Date</button>
+        <button className={pill(value.mode === "custom")} onClick={() => pickPreset("custom")}>
+          {value.mode === "custom" ? fmtRange(value.from, value.to) : "Custom Date"}
+        </button>
       </div>
 
       {open && (
@@ -92,7 +87,7 @@ function CustomPopover({
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
-      <div className="absolute left-0 top-12 z-50 w-[min(92vw,640px)] rounded-2xl border border-brand-ink/10 bg-white p-5 shadow-2xl">
+      <div className="absolute left-0 top-12 z-50 w-[min(92vw,640px)] rounded-2xl border border-brand-line bg-white p-5 shadow-[0_24px_70px_-20px_rgba(28,36,33,0.4)] sm:left-auto sm:right-0">
         <div className="mb-4 flex items-center justify-between">
           <p className="text-lg font-extrabold">Custom Date</p>
           <button onClick={onClose} className="text-brand-ink/40 hover:text-brand-ink">✕</button>
@@ -206,10 +201,3 @@ function MonthGrid({
   );
 }
 
-function CalendarIcon() {
-  return (
-    <svg className="h-4 w-4 text-brand-orange" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" />
-    </svg>
-  );
-}

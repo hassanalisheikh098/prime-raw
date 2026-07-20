@@ -13,7 +13,7 @@ type LogRow = { scanned_at: string; item_id: string; factory_id: string; items: 
 
 export function DashboardClient({ name, role }: { name: string; role: Role }) {
   const supabase = useMemo(() => createClient(), []);
-  const [range, setRange] = useState<DateRange>(() => presetRange("week"));
+  const [range, setRange] = useState<DateRange>(() => presetRange("today"));
   const [logs, setLogs] = useState<LogRow[]>([]);
   const [flagCount, setFlagCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -67,6 +67,7 @@ export function DashboardClient({ name, role }: { name: string; role: Role }) {
     products.set(n, (products.get(n) ?? 0) + 1);
   }
   const topProducts = [...products.entries()].sort((a, b) => b[1] - a[1]);
+  const topMax = Math.max(1, ...topProducts.map(([, c]) => c));
 
   const greeting = getGreeting();
 
@@ -111,35 +112,50 @@ export function DashboardClient({ name, role }: { name: string; role: Role }) {
         </div>
       </div>
 
-      {/* Product breakdown */}
+      {/* Product breakdown — horizontal bar list (bar is the row background) */}
       <div className="card animate-rise" style={{ animationDelay: "220ms" }}>
-        <h2 className="mb-2 text-lg font-extrabold">By Product</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-extrabold">By Product</h2>
+          {!loading && topProducts.length > 0 && (
+            <span className="text-xs font-semibold text-brand-ink/40">{topProducts.length} products</span>
+          )}
+        </div>
         {loading ? (
           <div className="space-y-2">
-            <div className="shimmer h-6 w-full rounded" />
-            <div className="shimmer h-6 w-3/4 rounded" />
+            <div className="shimmer h-10 w-full rounded-lg" />
+            <div className="shimmer h-10 w-full rounded-lg" />
           </div>
         ) : topProducts.length === 0 ? (
           <p className="py-3 text-sm text-brand-ink/50">No production logged in this period.</p>
         ) : (
-          <ul className="space-y-3">
-            {topProducts.map(([pname, count]) => {
-              const pct = totalBoxes ? (count / totalBoxes) * 100 : 0;
+          <ul className="space-y-1.5">
+            {topProducts.slice(0, 8).map(([pname, count], i) => {
+              const pct = topMax ? (count / topMax) * 100 : 0;
+              const share = totalBoxes ? Math.round((count / totalBoxes) * 100) : 0;
               return (
-                <li key={pname}>
-                  <div className="mb-1 flex justify-between text-sm">
-                    <span className="font-semibold text-brand-ink/80">{pname}</span>
-                    <span className="font-bold tabular-nums">{count}</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-brand-line">
-                    <div
-                      className="h-full rounded-full bg-brand-orange transition-[width] duration-700 ease-out"
-                      style={{ width: `${pct}%` }}
-                    />
+                <li key={pname} className="relative overflow-hidden rounded-lg border border-brand-line">
+                  <div
+                    className="absolute inset-y-0 left-0 bg-brand-orange/10 transition-[width] duration-700 ease-out"
+                    style={{ width: `${Math.max(pct, 6)}%` }}
+                  />
+                  <div className="relative flex items-center justify-between gap-3 px-3 py-2.5">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-brand-orange" />
+                      <span className="truncate text-sm font-semibold text-brand-ink">{pname}</span>
+                    </span>
+                    <span className="shrink-0 text-sm font-bold tabular-nums text-brand-ink">
+                      {count}
+                      <span className="ml-1.5 text-xs font-semibold text-brand-ink/40">{share}%</span>
+                    </span>
                   </div>
                 </li>
               );
             })}
+            {topProducts.length > 8 && (
+              <li className="pt-1 text-center text-xs font-semibold text-brand-ink/40">
+                +{topProducts.length - 8} more
+              </li>
+            )}
           </ul>
         )}
       </div>

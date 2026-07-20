@@ -12,7 +12,7 @@ export default async function UsersPage() {
 
   const supabase = createClient();
   const [{ data: users }, { data: factories }] = await Promise.all([
-    supabase.from("users").select("id, name, email, role, factory_id").order("created_at"),
+    supabase.from("users").select("id, name, email, role, factory_id, active").order("created_at"),
     supabase.from("factories").select("id, name, location").order("name"),
   ]);
 
@@ -20,6 +20,7 @@ export default async function UsersPage() {
     <UsersClient
       users={users ?? []}
       factories={(factories ?? []) as Factory[]}
+      currentUserId={profile.id}
     />
   );
 }

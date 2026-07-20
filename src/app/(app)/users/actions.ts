@@ -6,13 +6,18 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Role } from "@/lib/types";
 
 async function assertOwner() {
+  return (await ownerUserId()) !== null;
+}
+
+// Returns the signed-in user's id if they are an owner, else null.
+async function ownerUserId(): Promise<string | null> {
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return false;
+  if (!user) return null;
   const { data } = await supabase.from("users").select("role").eq("id", user.id).single();
-  return data?.role === "owner";
+  return data?.role === "owner" ? user.id : null;
 }
 
 export async function createUserAccount(input: {
@@ -54,6 +59,39 @@ export async function createUserAccount(input: {
     await admin.auth.admin.deleteUser(created.user.id);
     return { error: profErr.message };
   }
+
+  revalidatePath("/users");
+  return {};
+}
+
+// Deactivate/reactivate a user. Deactivating bans the auth login so they can't sign in.
+export async function setUserActive(userId: string, active: boolean): Promise<{ error?: string }> {
+  const ownerId = await ownerUserId();
+  if (!ownerId) return { error: "Not authorised." };
+  if (userId === ownerId) return { error: "You can't deactivate your own account." };
+
+  const admin = createAdminClient();
+  const { error: banErr } = await admin.auth.admin.updateUserById(userId, {
+    ban_duration: active ? "none" : "876000h", // ~100 years = effectively banned
+  });
+  if (banErr) return { error: banErr.message };
+
+  const { error } = await admin.from("users").update({ active }).eq("id", userId);
+  if (error) return { error: error.message };
+
+  revalidatePath("/users");
+  return {};
+}
+
+// Permanently delete a user's account (login + profile). History is preserved (FKs null out).
+export async function deleteUserAccount(userId: string): Promise<{ error?: string }> {
+  const ownerId = await ownerUserId();
+  if (!ownerId) return { error: "Not authorised." };
+  if (userId === ownerId) return { error: "You can't delete your own account." };
+
+  const admin = createAdminClient();
+  const { error } = await admin.auth.admin.deleteUser(userId);
+  if (error) return { error: error.message };
 
   revalidatePath("/users");
   return {};

@@ -8,14 +8,11 @@ export default async function ProductsPage() {
   const profile = await requireProfile();
   const supabase = createClient();
 
-  const [{ data: items }, { data: materials }, { data: logIds }] = await Promise.all([
+  const [{ data: items }, { data: logIds }] = await Promise.all([
     supabase
       .from("items")
-      .select(
-        "id, sku, name, barcode, approved, created_at, item_raw_materials(raw_material_id, quantity_consumed_per_unit, raw_materials(name, unit))"
-      )
+      .select("id, sku, name, barcode, approved, active, raw_per_unit, created_at")
       .order("created_at", { ascending: false }),
-    supabase.from("raw_materials").select("id, name, unit").order("name"),
     supabase.from("production_logs").select("item_id"),
   ]);
 
@@ -26,5 +23,5 @@ export default async function ProductsPage() {
   }
   const withCounts = (items ?? []).map((it: any) => ({ ...it, produced: counts.get(it.id) ?? 0 }));
 
-  return <ProductsClient items={withCounts as any} materials={materials ?? []} role={profile.role} />;
+  return <ProductsClient items={withCounts as any} role={profile.role} />;
 }

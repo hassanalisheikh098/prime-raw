@@ -75,7 +75,7 @@ export function ScanClient({
       setBusy(true);
       const { data: item, error } = await supabase
         .from("items")
-        .select("name")
+        .select("name, active")
         .eq("barcode", barcode)
         .maybeSingle();
       setBusy(false);
@@ -86,6 +86,10 @@ export function ScanClient({
       }
       if (!item) {
         setPending({ kind: "unknown", barcode });
+        return;
+      }
+      if (item.active === false) {
+        setError(`"${item.name}" is archived — restore it on the Products page to log production.`);
         return;
       }
       setPending({ kind: "known", barcode, itemName: item.name });
@@ -105,6 +109,15 @@ export function ScanClient({
     setBusy(false);
     if (error) {
       setError(error.message);
+      return;
+    }
+    if (data?.status !== "logged") {
+      setError(
+        data?.status === "inactive"
+          ? `"${data.item_name}" is archived — restore it to log production.`
+          : "Could not log this scan."
+      );
+      setPending(null);
       return;
     }
     pushFeed(pending.barcode, data.item_name ?? pending.itemName, data.rapid_repeat, data.approved === false);
@@ -228,11 +241,11 @@ export function ScanClient({
                 </p>
                 <div className="mt-3">
                   <label className="label">Product name</label>
-                  <input className="field" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} required />
+                  <input className="field" placeholder="e.g. Chicken & Apple" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} required />
                 </div>
                 <div className="mt-2">
                   <label className="label">SKU (optional)</label>
-                  <input className="field" value={newSku} onChange={(e) => setNewSku(e.target.value)} />
+                  <input className="field" placeholder="e.g. PR-CHK-APL" value={newSku} onChange={(e) => setNewSku(e.target.value)} />
                 </div>
                 <div className="mt-4 flex gap-2">
                   <button type="button" className="btn-ghost flex-1" onClick={cancel} disabled={busy}>

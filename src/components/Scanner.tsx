@@ -127,7 +127,7 @@ export function Scanner({
           value={manual}
           onChange={(e) => setManual(e.target.value)}
         />
-        <button type="submit" className="btn-teal shrink-0">
+        <button type="submit" className="btn-primary shrink-0">
           Enter
         </button>
       </form>
